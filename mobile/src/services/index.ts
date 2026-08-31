@@ -30,7 +30,7 @@ let dbOrders = [...INITIAL_ORDERS];
 let dbJobs = [...INITIAL_JOBS];
 let dbNotifications = [...INITIAL_NOTIFICATIONS];
 
-const isDemo = true; // Set to true to bypass backend and guarantee local success for SIH demo
+const isDemo = false; // Set to true to bypass backend and guarantee local success for SIH demo
 
 // Helper for simulating api delay
 const delay = (ms = 400) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -384,12 +384,14 @@ export const orderService = {
     return order;
   },
 
-  createOrderFromPlan: async (plan: RecommendationPlan, buyerName: string): Promise<Order[]> => {
-    await delay();
+  createOrderFromPlan: async (
+    plan: RecommendationPlan,
+    buyerName: string
+  ): Promise<Order[]> => {
     const createdOrders: Order[] = [];
-    plan.items.forEach((item) => {
-      const newOrder: Order = {
-        id: 'ord-' + (dbOrders.length + 101),
+
+    for (const item of plan.items) {
+      const orderData = {
         crop: 'Tomatoes',
         quantity: item.quantity,
         unit: 'kg',
@@ -397,24 +399,43 @@ export const orderService = {
         status: 'Seller Confirmed',
         buyerName,
         farmerName: item.farmerName,
-        date: new Date().toISOString().split('T')[0],
         spoilageRisk: Math.floor(Math.random() * 30),
       };
-      dbOrders.push(newOrder);
-      createdOrders.push(newOrder);
-    });
 
-    // Generate transporter jobs too
+      try {
+        const res = await apiClient.post('/orders', orderData);
+
+        createdOrders.push(res.data);
+      } catch (error) {
+        console.error('Create Order Error:', error);
+        throw error;
+      }
+    }
+
+    // Keep transporter jobs as local demo data for now
     dbJobs.unshift({
       id: 'job-' + (dbJobs.length + 501),
       buyerName,
-      pickups: plan.items.map((i) => ({ name: i.farmerName, quantity: i.quantity, location: 'Farm Location', status: 'Pending' })),
+      pickups: plan.items.map((i) => ({
+        name: i.farmerName,
+        quantity: i.quantity,
+        location: 'Farm Location',
+        status: 'Pending',
+      })),
       destination: buyerName + ' Facility',
-      distance: plan.items.reduce((acc, current) => acc + current.distance, 0),
+      distance: plan.items.reduce(
+        (acc, current) => acc + current.distance,
+        0
+      ),
       duration: '4.2 Hours',
       earnings: Math.floor(plan.breakdown.transport),
       capacity: 3000,
-      utilization: Math.round((plan.items.reduce((acc, current) => acc + current.quantity, 0) / 3000) * 100),
+      utilization: Math.round(
+        (plan.items.reduce(
+          (acc, current) => acc + current.quantity,
+          0
+        ) / 3000) * 100
+      ),
       status: 'available',
     });
 
